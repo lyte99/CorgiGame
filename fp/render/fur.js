@@ -106,6 +106,34 @@ export function loft(builder, {
   }
 }
 
+// A skeleton from joints given as [name, parent, x, y, z], parents first, and a
+// way to hang skins on it. Bone numbers in a loft follow the order of the joints.
+export function createRig(body, joints) {
+  const bones = {};
+  const rest = {};
+  for (const [name, parent, x, y, z] of joints) {
+    const bone = new THREE.Bone();
+    rest[name] = new THREE.Vector3(x, y, z);
+    bone.position.copy(rest[name]);
+    if (parent) bone.position.sub(rest[parent]);
+    (parent ? bones[parent] : body).add(bone);
+    bones[name] = bone;
+  }
+  body.updateMatrixWorld(true);
+  const skeleton = new THREE.Skeleton(Object.values(bones));
+  return {
+    bones,
+    skin(builder, material) {
+      const mesh = new THREE.SkinnedMesh(builder.build(), material);
+      mesh.frustumCulled = false;
+      mesh.renderOrder = -3;
+      body.add(mesh);
+      mesh.updateMatrixWorld(true);
+      mesh.bind(skeleton);
+    },
+  };
+}
+
 // R is how far out each hair reaches, G a shade that differs between hairs.
 export function createStrands(baker) {
   return baker.texture({

@@ -38,6 +38,27 @@ export const CONFIG = {
     jukeCooldownSpread: 0.45,
     burstDecay: 1.3,
   },
+  einstein: {
+    orbitRadius: 1.4,
+    orbitRate: 4.2, // rad/s
+    orbitRatePerCatch: 0.24,
+    // How far towards the squirrel the middle of his loop sits. The minimum
+    // keeps the loop in front of Murphy, so he does not come from behind.
+    leadMin: 1.5,
+    leadMax: 2.3,
+    passWidth: 1.4, // how wide he swings to overtake
+    maxSpeed: 9.5,
+    maxSpeedPerCatch: 0.3,
+    reach: 0.6, // centre to centre, below which he and Murphy collide
+    clearance: 0.27, // Murphy passes over him above this height
+    knock: 4, // m/s, fading at knockFade per second
+    knockFade: 8.5,
+    stumbleTime: 0.24,
+    stumbleSpeed: 0.65,
+    gloatTime: 2, // after a hit he slows down, and cannot hit again
+    gloatSpeed: 2,
+    wallMargin: 0.35,
+  },
 };
 
 export function createSim({ rng = Math.random, config = CONFIG } = {}) {
@@ -48,6 +69,7 @@ export function createSim({ rng = Math.random, config = CONFIG } = {}) {
     timeLeft: config.roundTime,
     elapsed: 0,
     catches: 0,
+    stumbles: 0,
     events: [],
     murphy: {
       x: 0,
@@ -62,7 +84,11 @@ export function createSim({ rng = Math.random, config = CONFIG } = {}) {
       snapActive: 0,
       snapCooldown: 0,
       snapMiss: "far",
+      knockX: 0,
+      knockZ: 0,
+      stumble: 0,
     },
+    einstein: { x: 2.5, z: 3, vx: 0, vz: 0, angle: 0, direction: 1, gloat: 0 },
     squirrel: {
       x: 6,
       vx: 0,
@@ -91,6 +117,8 @@ export function step(sim, input, dt) {
 
   updateMurphy(sim, input, dt);
   updateSquirrel(sim, dt);
+  updateEinstein(sim, dt);
+  collide(sim);
   updateSnap(sim, input, dt);
 
   // Catches resolve before the clock, so a catch on the final frame wins.
@@ -109,6 +137,14 @@ export function jumpHeight(config, time) {
 
 export function squirrelSpeed(config, catches) {
   return config.squirrel.baseSpeed + catches * config.squirrel.speedPerCatch;
+}
+
+export function einsteinPace(config, catches) {
+  const c = config.einstein;
+  return {
+    orbitRate: c.orbitRate + catches * c.orbitRatePerCatch,
+    maxSpeed: c.maxSpeed + catches * c.maxSpeedPerCatch,
+  };
 }
 
 // "ok", or why a snap right now would miss: "far", "ground" or "facing".
@@ -135,7 +171,9 @@ function updateMurphy(sim, input, dt) {
   const c = config.murphy;
   murphy.yaw = input.yaw;
 
-  const length = Math.max(1, Math.hypot(input.moveX, input.moveZ));
+  const length =
+    Math.max(1, Math.hypot(input.moveX, input.moveZ)) /
+    (murphy.stumble > 0 ? config.einstein.stumbleSpeed : 1);
   const strafe = (input.moveX / length) * c.sideSpeed;
   const forward =
     (input.moveZ / length) * (input.moveZ > 0 ? c.speed : c.sideSpeed);
@@ -149,20 +187,13 @@ function updateMurphy(sim, input, dt) {
   murphy.vx += dvx * scale;
   murphy.vz += dvz * scale;
 
-  murphy.x += murphy.vx * dt;
-  murphy.z += murphy.vz * dt;
-
-  // Losing speed into a wall keeps Murphy from sticking to it when turning away.
-  const maxX = config.yard.length / 2 - c.radius;
-  const maxZ = config.yard.depth - c.radius;
-  if (Math.abs(murphy.x) > maxX) {
-    murphy.x = Math.sign(murphy.x) * maxX;
-    murphy.vx = 0;
-  }
-  if (murphy.z < c.radius || murphy.z > maxZ) {
-    murphy.z = clamp(murphy.z, c.radius, maxZ);
-    murphy.vz = 0;
-  }
+  murphy.x += (murphy.vx + murphy.knockX) * dt;
+  murphy.z += (murphy.vz + murphy.knockZ) * dt;
+  const fade = Math.exp(-dt * config.einstein.knockFade);
+  murphy.knockX *= fade;
+  murphy.knockZ *= fade;
+  murphy.stumble = Math.max(0, murphy.stumble - dt);
+  keepInYard(config, murphy, c.radius);
 
   if (murphy.airborne) {
     murphy.jumpTime += dt;
@@ -247,6 +278,93 @@ function updateSquirrel(sim, dt) {
     squirrel.vx = 0;
     squirrel.direction = -side;
     squirrel.burst = 0.7;
+  }
+}
+
+// Einstein chases a point circling between Murphy and the squirrel. His own
+// speed is limited, so getting past him buys Murphy some clear running.
+function updateEinstein(sim, dt) {
+  const { config, murphy, squirrel, einstein } = sim;
+  const c = config.einstein;
+  const { orbitRate, maxSpeed } = einsteinPace(config, sim.catches);
+  const speed = einstein.gloat > 0 ? c.gloatSpeed : maxSpeed;
+  einstein.gloat = Math.max(0, einstein.gloat - dt);
+  einstein.angle += orbitRate * einstein.direction * dt;
+
+  const dx = squirrel.x - murphy.x;
+  const dz = -murphy.z;
+  const distance = Math.hypot(dx, dz);
+  const ux = dx / distance; // towards the squirrel
+  const uz = dz / distance;
+  const lead = clamp(distance / 2, c.leadMin, c.leadMax);
+  const goal = {
+    x: murphy.x + ux * lead + Math.cos(einstein.angle) * c.orbitRadius,
+    z: murphy.z + uz * lead + Math.sin(einstein.angle) * c.orbitRadius,
+  };
+
+  // Level with Murphy or behind him: overtake first, on whichever side he is
+  // already, but never through the gap between Murphy and the fence.
+  const ex = einstein.x - murphy.x;
+  const ez = einstein.z - murphy.z;
+  if (ex * ux + ez * uz < c.reach / 2) {
+    let side = Math.sign(-ex * uz + ez * ux) || 1;
+    if (murphy.z < c.passWidth + c.wallMargin) side = Math.sign(ux) || 1;
+    goal.x = murphy.x + ux - uz * side * c.passWidth;
+    goal.z = murphy.z + uz + ux * side * c.passWidth;
+  }
+  keepInYard(config, goal, c.wallMargin);
+
+  const gapX = goal.x - einstein.x;
+  const gapZ = goal.z - einstein.z;
+  const gap = Math.hypot(gapX, gapZ);
+  const travel = gap > 0 ? Math.min(gap, speed * dt) / gap : 0;
+  einstein.vx = (gapX * travel) / dt;
+  einstein.vz = (gapZ * travel) / dt;
+  einstein.x += gapX * travel;
+  einstein.z += gapZ * travel;
+}
+
+function collide(sim) {
+  const { config, murphy, einstein } = sim;
+  const c = config.einstein;
+  if (murphy.y > c.clearance) return;
+
+  const dx = murphy.x - einstein.x;
+  const dz = murphy.z - einstein.z;
+  const distance = Math.hypot(dx, dz);
+  if (distance >= c.reach) return;
+  const nx = distance > 0 ? dx / distance : 0;
+  const nz = distance > 0 ? dz / distance : 1;
+
+  // Einstein gives way, so Murphy is never pushed into the fence and held there.
+  einstein.x = murphy.x - nx * c.reach;
+  einstein.z = murphy.z - nz * c.reach;
+  keepInYard(config, einstein, c.wallMargin);
+
+  if (einstein.gloat > 0) return;
+  const inward = Math.min(0, murphy.vx * nx + murphy.vz * nz);
+  murphy.vx -= inward * nx;
+  murphy.vz -= inward * nz;
+  murphy.knockX = nx * c.knock;
+  murphy.knockZ = nz * c.knock;
+  murphy.stumble = c.stumbleTime;
+  einstein.gloat = c.gloatTime;
+  einstein.direction *= -1;
+  sim.stumbles += 1;
+  sim.events.push({ type: "bump", x: einstein.x, z: einstein.z });
+}
+
+// Losing speed into a wall keeps a dog from sticking to it when turning away.
+function keepInYard({ yard }, dog, margin) {
+  const maxX = yard.length / 2 - margin;
+  const maxZ = yard.depth - margin;
+  if (Math.abs(dog.x) > maxX) {
+    dog.x = Math.sign(dog.x) * maxX;
+    dog.vx = 0;
+  }
+  if (dog.z < margin || dog.z > maxZ) {
+    dog.z = clamp(dog.z, margin, maxZ);
+    dog.vz = 0;
   }
 }
 

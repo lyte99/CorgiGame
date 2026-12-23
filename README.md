@@ -24,7 +24,7 @@ The same chase from Murphy's eye level, in [fp/](fp/). It uses ES modules, so it
 python3 -m http.server 8000
 ```
 
-Then open <http://localhost:8000/fp/>. WASD runs, the mouse looks, `Space` jumps, click snaps, `Esc` pauses. A catch needs both: jump, then snap in the air, within 1 m of the squirrel.
+Then open <http://localhost:8000/fp/>. WASD runs, the mouse looks, `Space` jumps, click snaps, `Esc` pauses. A catch needs both: jump, then snap in the air, within 1 m of the squirrel. Einstein circles between you and the squirrel; bump into him and you stumble, or jump over him.
 
 Tuning values are in `CONFIG` at the top of [fp/sim.js](fp/sim.js). There is nothing to install or build. With Node 22 or later, from `fp/`:
 

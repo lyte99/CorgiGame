@@ -1,5 +1,5 @@
 import * as THREE from "../vendor/three.module.js";
-import { FUR, SKIN, furMaterial, loft, wetMaterial } from "./fur.js";
+import { FUR, SKIN, createRig, furMaterial, loft, wetMaterial } from "./fur.js";
 import { createBuilder, linear, mix, smoothstep } from "./shared.js";
 
 const RED = linear(0x8f401a);
@@ -38,29 +38,7 @@ export function createSquirrel(strands) {
   body.scale.setScalar(SCALE);
   root.add(body);
 
-  const bones = {};
-  const rest = {};
-  for (const [name, parent, x, y, z] of JOINTS) {
-    const bone = new THREE.Bone();
-    rest[name] = new THREE.Vector3(x, y, z);
-    bone.position.copy(rest[name]);
-    if (parent) {
-      bone.position.sub(rest[parent]);
-      bones[parent].add(bone);
-    }
-    bones[name] = bone;
-  }
-  body.add(bones.hips);
-  body.updateMatrixWorld(true);
-  const skeleton = new THREE.Skeleton(Object.values(bones));
-  const skin = (builder, material) => {
-    const mesh = new THREE.SkinnedMesh(builder.build(), material);
-    mesh.frustumCulled = false;
-    mesh.renderOrder = -3;
-    body.add(mesh);
-    mesh.updateMatrixWorld(true);
-    mesh.bind(skeleton);
-  };
+  const { bones, skin } = createRig(body, JOINTS);
   skin(coat(), furMaterial(strands, { density: 700, comb: 0.8 }));
   skin(features(), wetMaterial());
 

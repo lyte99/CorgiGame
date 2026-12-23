@@ -24,6 +24,7 @@ export function createHud() {
     handleEvent(event, sim) {
       const goal = sim.config.goalCatches;
       if (event.type === "miss") this.say(MISS_TEXT[event.reason], 0.9);
+      if (event.type === "bump") this.say("Einstein: \"Snap, snap!\"", 1);
       if (event.type === "catch" && event.catches < goal) {
         this.say(`Got it! ${goal - event.catches} to go, and faster now.`, 1.5);
       }

@@ -12,31 +12,34 @@ const LAWN = /* glsl */ `
     return mix(color, vec3(0.3, 0.27, 0.1), dry * 0.35);
   }`;
 
-// Murphy's own shadow. He is not in the scene, so it is worked out from the
-// shape of a corgi: a long body, a head and two upright ears.
+// The dogs' shadows. Murphy is not in the scene and the shadow map is drawn only
+// once, so both are worked out from the shape of a corgi: a long body, a head
+// and two upright ears.
 const DOG_SHADOW = /* glsl */ `
   uniform vec3 uSun;
-  uniform vec4 uDog;
+  uniform vec4 uDogs[2];
   float segment(vec2 p, vec2 a, vec2 b) {
     vec2 ab = b - a;
     return length(p - a - ab * clamp(dot(p - a, ab) / dot(ab, ab), 0.0, 1.0));
   }
-  float dogLight(vec3 at) {
-    vec2 back = vec2(sin(uDog.w), cos(uDog.w));
+  float oneDogLight(vec3 at, vec4 dog) {
+    if (dog.y < 0.0) return 1.0; // not in the yard
+    vec2 back = vec2(sin(dog.w), cos(dog.w));
     vec2 side = vec2(back.y, -back.x);
     vec2 slant = uSun.xz / uSun.y;
-    vec2 p = at.xz - uDog.xz - slant * at.y;
+    vec2 p = at.xz - dog.xz - slant * at.y;
     if (dot(p, p) > 6.0) return 1.0;
-    vec2 body = p + slant * (uDog.y - 0.1);
-    vec2 head = p + slant * uDog.y;
-    vec2 ear = p + slant * (uDog.y + 0.1);
-    float blur = 0.03 + uDog.y * 0.05;
+    vec2 body = p + slant * (dog.y - 0.1);
+    vec2 head = p + slant * dog.y;
+    vec2 ear = p + slant * (dog.y + 0.1);
+    float blur = 0.03 + dog.y * 0.05;
     float d = segment(body, back * 0.16, back * 0.56) - 0.115;
     d = min(d, segment(head, back * -0.08, back * 0.05) - 0.06);
     d = min(d, segment(ear, side * 0.055 + back * 0.03, side * 0.05 + back * 0.03 + slant * 0.08) - 0.025);
     d = min(d, segment(ear, side * -0.055 + back * 0.03, side * -0.05 + back * 0.03 + slant * 0.08) - 0.025);
     return mix(0.12, 1.0, smoothstep(-blur, blur, d));
-  }`;
+  }
+  float dogLight(vec3 at) { return min(oneDogLight(at, uDogs[0]), oneDogLight(at, uDogs[1])); }`;
 
 export function addGround(scene, yard, baker) {
   scene.add(createPlane(baker));

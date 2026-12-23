@@ -111,6 +111,8 @@ function snapshot() {
     y: sim.murphy.y,
     z: sim.murphy.z,
     squirrelX: sim.squirrel.x,
+    einsteinX: sim.einstein.x,
+    einsteinZ: sim.einstein.z,
   };
 }
 

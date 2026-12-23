@@ -2,6 +2,7 @@
 import * as THREE from "./vendor/three.module.js";
 import { createBaker } from "./render/bake.js";
 import { createDogView } from "./render/dog.js";
+import { createEinstein } from "./render/einstein.js";
 import { addFence } from "./render/fence.js";
 import { createStrands } from "./render/fur.js";
 import { addGround } from "./render/ground.js";
@@ -47,6 +48,8 @@ export function createRenderer(canvas, config) {
 
   const squirrel = createSquirrel(strands);
   scene.add(squirrel.root);
+  const einstein = createEinstein(strands);
+  scene.add(einstein.root);
   const puff = createPuff(scene);
 
   let level = 0;
@@ -80,6 +83,7 @@ export function createRenderer(canvas, config) {
 
     handleEvent(event) {
       if (event.type === "snap") dog.snap();
+      if (event.type === "bump") einstein.snap();
       if (event.type === "catch") {
         puff.burst(event.x, config.yard.railHeight + config.squirrel.bodyHeight);
       }
@@ -92,7 +96,8 @@ export function createRenderer(canvas, config) {
       camera.position.set(pose.x, pose.y + config.murphy.eyeHeight, pose.z);
       camera.rotation.set(pitch, yaw, 0);
       shared.uTime.value += dt;
-      shared.uDog.value.set(pose.x, camera.position.y, pose.z, yaw);
+      shared.uDogs.value[0].set(pose.x, camera.position.y, pose.z, yaw);
+      einstein.update(sim, pose, dt);
       ground.update(camera, yaw);
       dog.update(sim.murphy, dt);
       squirrel.update(sim, pose.squirrelX, config, dt);

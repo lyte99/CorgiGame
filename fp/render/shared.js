@@ -9,7 +9,8 @@ export const SUN = new THREE.Vector3(-9, 9, 9.5).normalize();
 export const shared = {
   uSun: { value: SUN },
   uTime: { value: 0 }, // stops while the game is paused
-  uDog: { value: new THREE.Vector4() }, // eye x, eye height, eye z, yaw
+  // Murphy, then Einstein: eye x, eye height, eye z, yaw
+  uDogs: { value: [new THREE.Vector4(), new THREE.Vector4()] },
   uPixel: { value: 0.001 }, // size of a pixel one metre away
 };
 

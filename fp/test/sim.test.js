@@ -1,14 +1,29 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { CONFIG, createSim, snapCheck, squirrelSpeed, startRound, step } from "../sim.js";
+import { CONFIG, createSim, einsteinPace, snapCheck, squirrelSpeed, startRound, step } from "../sim.js";
 
 const DT = 1 / 120;
 const IDLE = { moveX: 0, moveZ: 0, yaw: 0, jump: false, snap: false };
 
-function newRound() {
+// Einstein is left out unless a test asks for him.
+function newRound({ einstein = false } = {}) {
   const sim = createSim({ rng: () => 0.5 });
   startRound(sim);
+  if (!einstein) sim.einstein.gloat = Infinity;
   return sim;
+}
+
+// Murphy standing still in the open with Einstein overlapping him.
+function overlap(sim, height = 0) {
+  const { murphy, einstein } = sim;
+  murphy.x = 0;
+  murphy.z = 5;
+  murphy.airborne = height > 0;
+  // The rising half of the jump, where 4 * peak * p * (1 - p) = height.
+  const p = (1 - Math.sqrt(1 - height / CONFIG.murphy.jumpPeak)) / 2;
+  murphy.jumpTime = p * CONFIG.murphy.jumpDuration;
+  einstein.x = 0.3;
+  einstein.z = 5;
 }
 
 function run(sim, seconds, input = {}) {
@@ -176,13 +191,92 @@ test("the fifth catch wins, even on the final frame", () => {
   assert.equal(count(sim, "lost"), 0);
 });
 
+test("running into Einstein knocks Murphy back and makes him stumble", () => {
+  const sim = newRound({ einstein: true });
+  overlap(sim);
+  step(sim, IDLE, DT);
+  assert.equal(sim.stumbles, 1);
+  assert.equal(count(sim, "bump"), 1);
+  assert.equal(sim.murphy.stumble, 0.24);
+  run(sim, 0.2);
+  assert.ok(sim.murphy.x < -0.3);
+  run(sim, 0.1);
+  assert.equal(sim.murphy.stumble, 0);
+});
+
+test("Murphy is slower while he stumbles", () => {
+  const sim = newRound();
+  sim.murphy.stumble = 1;
+  run(sim, 0.4, { moveX: 1 });
+  assert.ok(Math.abs(sim.murphy.vx - 4 * 0.65) < 1e-6);
+});
+
+test("Einstein is cleared above 0.27 m and not below", () => {
+  for (const [height, bumps] of [[0.3, 0], [0.22, 1]]) {
+    const sim = newRound({ einstein: true });
+    overlap(sim, height);
+    step(sim, IDLE, DT);
+    assert.equal(sim.stumbles, bumps, `${height} m`);
+  }
+});
+
+test("staying in contact counts as one stumble until Einstein recovers", () => {
+  const sim = newRound({ einstein: true });
+  for (let i = 0; i < 1.5 / DT; i += 1) {
+    sim.einstein.x = sim.murphy.x + 0.3;
+    sim.einstein.z = sim.murphy.z;
+    step(sim, IDLE, DT);
+  }
+  assert.equal(sim.stumbles, 1);
+});
+
+test("Einstein cannot pin Murphy against the fence", () => {
+  const sim = newRound({ einstein: true });
+  sim.murphy.x = 0;
+  sim.murphy.z = CONFIG.murphy.radius;
+  sim.einstein.x = 0;
+  sim.einstein.z = 0.9;
+  step(sim, IDLE, DT);
+  assert.equal(sim.stumbles, 1);
+  run(sim, 0.4, { moveX: 1 });
+  assert.ok(sim.murphy.x > 0.8);
+  assert.equal(sim.stumbles, 1);
+});
+
+test("Einstein keeps to the squirrel's side of Murphy", () => {
+  const sim = newRound({ einstein: true });
+  let ahead = 0;
+  const ticks = 10 / DT;
+  for (let i = 0; i < ticks; i += 1) {
+    sim.squirrel.x = 6;
+    sim.murphy.x = 0;
+    sim.murphy.z = 3;
+    step(sim, IDLE, DT);
+    if (sim.einstein.x > 0) ahead += 1;
+    assert.ok(Math.abs(sim.einstein.x) <= 12 && sim.einstein.z >= 0.35);
+  }
+  assert.ok(ahead / ticks > 0.9);
+});
+
+test("Einstein gets faster with every catch", () => {
+  for (let catches = 1; catches < 5; catches += 1) {
+    const before = einsteinPace(CONFIG, catches - 1);
+    const after = einsteinPace(CONFIG, catches);
+    assert.ok(after.orbitRate > before.orbitRate);
+    assert.ok(after.maxSpeed > before.maxSpeed);
+  }
+});
+
 test("restarting resets everything", () => {
   const sim = newRound();
   sim.catches = 3;
+  sim.stumbles = 2;
   run(sim, 61, { moveX: 1 });
   startRound(sim);
   assert.equal(sim.mode, "playing");
   assert.equal(sim.catches, 0);
+  assert.equal(sim.stumbles, 0);
+  assert.equal(sim.einstein.gloat, 0);
   assert.equal(sim.timeLeft, 60);
   assert.equal(sim.murphy.x, 0);
   assert.equal(sim.squirrel.baseSpeed, 4.1);
