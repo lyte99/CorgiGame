@@ -258,6 +258,32 @@ test("Einstein keeps to the squirrel's side of Murphy", () => {
   assert.ok(ahead / ticks > 0.9);
 });
 
+test("Einstein spins in place, and holds his spot as Murphy closes in", () => {
+  const sim = newRound({ einstein: true });
+  const { murphy, einstein, squirrel } = sim;
+  const place = (z) => {
+    squirrel.x = 0;
+    murphy.x = 0;
+    murphy.z = z;
+    step(sim, IDLE, DT);
+  };
+  for (let i = 0; i < 2 / DT; i += 1) place(6);
+  const spot = [einstein.spotX, einstein.spotZ];
+  const xs = [];
+  const zs = [];
+  for (let i = 0; i < 2 / DT; i += 1) {
+    place(6 - (0.5 * i * DT) / 2);
+    xs.push(einstein.x);
+    zs.push(einstein.z);
+  }
+  assert.deepEqual([einstein.spotX, einstein.spotZ], spot);
+  for (const axis of [xs, zs]) {
+    const width = Math.max(...axis) - Math.min(...axis);
+    assert.ok(Math.abs(width - 2 * CONFIG.einstein.orbitRadius) < 0.02, `${width} m`);
+  }
+  assert.ok(CONFIG.einstein.orbitRadius <= 0.4);
+});
+
 test("Einstein gets faster with every catch", () => {
   for (let catches = 1; catches < 5; catches += 1) {
     const before = einsteinPace(CONFIG, catches - 1);

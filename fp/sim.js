@@ -39,13 +39,15 @@ export const CONFIG = {
     burstDecay: 1.3,
   },
   einstein: {
-    orbitRadius: 1.4,
-    orbitRate: 4.2, // rad/s
-    orbitRatePerCatch: 0.24,
-    // How far towards the squirrel the middle of his loop sits. The minimum
-    // keeps the loop in front of Murphy, so he does not come from behind.
+    orbitRadius: 0.35, // a tight spin, about his own length across
+    orbitRate: 7, // rad/s
+    orbitRatePerCatch: 0.4,
+    // The best place to block from, measured from Murphy towards the squirrel.
     leadMin: 1.5,
     leadMax: 2.3,
+    // He spins on one spot until it is this far from the best place, then
+    // shifts. Near leadMin, so he holds his ground as Murphy runs at him.
+    leash: 1,
     passWidth: 1.4, // how wide he swings to overtake
     maxSpeed: 9.5,
     maxSpeedPerCatch: 0.3,
@@ -88,7 +90,8 @@ export function createSim({ rng = Math.random, config = CONFIG } = {}) {
       knockZ: 0,
       stumble: 0,
     },
-    einstein: { x: 2.5, z: 3, vx: 0, vz: 0, angle: 0, direction: 1, gloat: 0 },
+    // spotX and spotZ are the middle of his spin.
+    einstein: { x: 2.5, z: 3, vx: 0, vz: 0, spotX: 2.5, spotZ: 3, angle: 0, direction: 1, gloat: 0 },
     squirrel: {
       x: 6,
       vx: 0,
@@ -281,8 +284,9 @@ function updateSquirrel(sim, dt) {
   }
 }
 
-// Einstein chases a point circling between Murphy and the squirrel. His own
-// speed is limited, so getting past him buys Murphy some clear running.
+// Einstein spins on a spot between Murphy and the squirrel, and only shifts it
+// when they leave it behind. His own speed is limited, so getting past him buys
+// Murphy some clear running.
 function updateEinstein(sim, dt) {
   const { config, murphy, squirrel, einstein } = sim;
   const c = config.einstein;
@@ -297,9 +301,14 @@ function updateEinstein(sim, dt) {
   const ux = dx / distance; // towards the squirrel
   const uz = dz / distance;
   const lead = clamp(distance / 2, c.leadMin, c.leadMax);
+  const offX = einstein.spotX - (murphy.x + ux * lead);
+  const offZ = einstein.spotZ - (murphy.z + uz * lead);
+  const excess = Math.max(0, 1 - c.leash / (Math.hypot(offX, offZ) || 1));
+  einstein.spotX -= offX * excess;
+  einstein.spotZ -= offZ * excess;
   const goal = {
-    x: murphy.x + ux * lead + Math.cos(einstein.angle) * c.orbitRadius,
-    z: murphy.z + uz * lead + Math.sin(einstein.angle) * c.orbitRadius,
+    x: einstein.spotX + Math.cos(einstein.angle) * c.orbitRadius,
+    z: einstein.spotZ + Math.sin(einstein.angle) * c.orbitRadius,
   };
 
   // Level with Murphy or behind him: overtake first, on whichever side he is
