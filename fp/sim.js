@@ -8,7 +8,8 @@ export const CONFIG = {
   goalCatches: 5,
   yard: { length: 24, depth: 12, railHeight: 1.2 },
   murphy: {
-    speed: 7,
+    speed: 7, // forwards
+    sideSpeed: 4, // sideways and backwards: slower than any squirrel
     accel: 50,
     airAccel: 22,
     radius: 0.4,
@@ -27,7 +28,7 @@ export const CONFIG = {
     baseSpeed: 4.1,
     speedPerCatch: 0.58,
     wobble: 0.4,
-    accel: 9,
+    accel: 14, // lower and a juke slides on into Murphy, so strafing wins; see tools/bot.js
     bodyHeight: 0.08, // body centre above the rail
     endMargin: 0.4,
     jukeGap: 3.3, // along the fence
@@ -135,8 +136,9 @@ function updateMurphy(sim, input, dt) {
   murphy.yaw = input.yaw;
 
   const length = Math.max(1, Math.hypot(input.moveX, input.moveZ));
-  const strafe = (input.moveX / length) * c.speed;
-  const forward = (input.moveZ / length) * c.speed;
+  const strafe = (input.moveX / length) * c.sideSpeed;
+  const forward =
+    (input.moveZ / length) * (input.moveZ > 0 ? c.speed : c.sideSpeed);
   const sin = Math.sin(murphy.yaw);
   const cos = Math.cos(murphy.yaw);
   const dvx = strafe * cos - forward * sin - murphy.vx;

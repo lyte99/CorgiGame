@@ -145,17 +145,17 @@ function addYard(scene, { yard }) {
   for (let i = 0; i < Math.round((length + 0.8) / pitch); i += 1) {
     planks.push({
       x: -(length + 0.8) / 2 + pitch * (i + 0.5),
-      y: 0.56,
-      z: -0.06,
+      y: 0.58,
+      z: -0.02,
       sx: 0.165,
-      sy: 1.12,
+      sy: 1.16,
       sz: 0.03,
       color: woods[Math.floor(rand() * woods.length)],
     });
   }
   const rails = [
-    { x: 0, y: railHeight - 0.04, z: 0, sx: length + 0.8, sy: 0.08, sz: 0.16, color: 0xd9b27e },
-    { x: 0, y: 0.32, z: -0.02, sx: length + 0.8, sy: 0.08, sz: 0.05, color: 0xa3764a },
+    { x: 0, y: railHeight - 0.025, z: 0, sx: length + 0.8, sy: 0.05, sz: 0.06, color: 0xd9b27e },
+    { x: 0, y: 0.32, z: 0.015, sx: length + 0.8, sy: 0.08, sz: 0.05, color: 0xa3764a },
   ];
   const fence = instances(scene, box, lambert(0xffffff), [...planks, ...rails]);
   fence.castShadow = true;

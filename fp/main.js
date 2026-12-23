@@ -1,3 +1,4 @@
+import { easeTilt, targetTilt } from "./camera.js";
 import { createHud } from "./hud.js";
 import { InputState, bindDesktop } from "./input.js";
 import { createRenderer } from "./render.js";
@@ -23,6 +24,7 @@ try {
 let running = false; // false while any menu is up
 let pending = null; // what to do once the pointer lock is granted
 let accumulator = 0;
+let tilt = 0;
 let previous = snapshot();
 
 bindDesktop(input, {
@@ -50,6 +52,7 @@ function play({ restart = false } = {}) {
     if (restart || sim.mode !== "playing") {
       startRound(sim);
       input.reset();
+      tilt = 0;
       hud.say("Squirrel on the fence!", 1.5);
     }
     input.clear();
@@ -144,7 +147,8 @@ function frame(time) {
   }
 
   const animate = running || sim.mode !== "playing" ? dt : 0;
-  view.draw(sim, interpolate(Math.min(1, accumulator / TICK)), input.yaw, input.pitch, animate);
+  if (running) tilt = easeTilt(tilt, targetTilt(sim, input.yaw, input.pitch), dt);
+  view.draw(sim, interpolate(Math.min(1, accumulator / TICK)), input.yaw, input.pitch + tilt, animate);
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);

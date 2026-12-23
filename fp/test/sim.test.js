@@ -34,10 +34,17 @@ function poiseCatch(sim, { dx = 0 } = {}) {
 
 const count = (sim, type) => sim.events.filter((e) => e.type === type).length;
 
-test("Murphy runs at 7 m/s, diagonals included, and stays in the yard", () => {
+test("Murphy runs at 7 m/s forwards, 4 sideways and backwards", () => {
+  for (const [input, speed] of [[{ moveZ: 1 }, 7], [{ moveX: 1 }, 4], [{ moveZ: -1 }, 4]]) {
+    const sim = newRound();
+    run(sim, 0.5, input);
+    assert.ok(Math.abs(Math.hypot(sim.murphy.vx, sim.murphy.vz) - speed) < 1e-6);
+  }
+  assert.ok(CONFIG.murphy.sideSpeed < squirrelSpeed(CONFIG, 0));
+});
+
+test("Murphy stays in the yard", () => {
   const sim = newRound();
-  run(sim, 0.5, { moveX: 1, moveZ: 1 });
-  assert.ok(Math.abs(Math.hypot(sim.murphy.vx, sim.murphy.vz) - 7) < 1e-6);
   run(sim, 5, { moveX: 1, moveZ: 1 });
   assert.equal(sim.murphy.x, 12 - CONFIG.murphy.radius);
   assert.equal(sim.murphy.z, CONFIG.murphy.radius);
