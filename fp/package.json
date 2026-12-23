@@ -1,0 +1,9 @@
+{
+  "name": "snapsnap-fp",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "bot": "node tools/bot.js"
+  }
+}

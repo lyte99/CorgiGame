@@ -15,3 +15,20 @@ Catch 5 squirrels before the 60 second round ends while a second corgi loops in 
 - `WASD` or arrow keys move the player corgi
 - Drag on the canvas to steer on touch screens
 - `Space` or `Enter` starts or restarts the round
+
+## First-dog edition (3D, in progress)
+
+The same chase from Murphy's eye level, in [fp/](fp/). It uses ES modules, so it needs a static file server and will not open from `file://`:
+
+```bash
+python3 -m http.server 8000
+```
+
+Then open <http://localhost:8000/fp/>. WASD runs, the mouse looks, `Space` jumps, click snaps, `Esc` pauses. A catch needs both: jump, then snap in the air, within 1 m of the squirrel.
+
+Tuning values are in `CONFIG` at the top of [fp/sim.js](fp/sim.js). There is nothing to install or build. With Node 22 or later, from `fp/`:
+
+- `npm test` runs the rules and input tests
+- `npm run bot` plays simulated rounds and prints win rates, for comparing tuning changes
+
+Three.js 0.188.0 is vendored in `fp/vendor/` under its own MIT license.

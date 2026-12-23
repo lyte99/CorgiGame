@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>snapsnap: first-dog edition</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <canvas id="view" aria-label="Murphy's view of the yard"></canvas>
+
+    <div id="hud" hidden>
+      <div class="stat"><span>Catches</span><strong id="catches">0 / 5</strong></div>
+      <div class="stat right"><span>Time</span><strong id="time">60.0</strong></div>
+      <div id="reticle"></div>
+      <p id="message" role="status"></p>
+    </div>
+
+    <section id="menu">
+      <div class="card">
+        <h1 id="menuTitle">snapsnap</h1>
+        <p id="menuText">You are Murphy. Catch 5 squirrels in 60 seconds: jump at the fence and snap while you are in the air.</p>
+        <ul>
+          <li><kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> run</li>
+          <li><kbd>Mouse</kbd> look</li>
+          <li><kbd>Space</kbd> jump</li>
+          <li><kbd>Click</kbd> snap</li>
+          <li><kbd>Esc</kbd> pause</li>
+        </ul>
+        <div class="buttons">
+          <button id="primary" type="button">Start chase</button>
+          <button id="restart" type="button" class="quiet" hidden>Restart round</button>
+        </div>
+        <p id="menuNote" role="alert"></p>
+      </div>
+    </section>
+
+    <script>
+      // Modules do not load from file://, so say so instead of failing silently.
+      if (location.protocol === "file:") {
+        document.getElementById("menuNote").textContent =
+          "This page needs a static file server. See the README.";
+      }
+    </script>
+    <script type="module" src="./main.js"></script>
+  </body>
+</html>

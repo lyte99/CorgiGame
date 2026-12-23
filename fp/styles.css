@@ -1,0 +1,180 @@
+* {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: #a9cfe0;
+  color: #fff8ea;
+  font-family: "Avenir Next Condensed", "Trebuchet MS", "Gill Sans", sans-serif;
+}
+
+#view {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+#hud {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  text-shadow: 0 1px 4px rgba(30, 20, 5, 0.8);
+}
+
+.stat {
+  position: absolute;
+  top: 1rem;
+  left: 1.4rem;
+}
+
+.stat.right {
+  left: auto;
+  right: 1.4rem;
+  text-align: right;
+}
+
+.stat span {
+  display: block;
+  font-size: 0.95rem;
+}
+
+.stat strong {
+  font-size: 2.2rem;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.stat.low strong {
+  color: #ffc46b;
+}
+
+#reticle {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 10px;
+  height: 10px;
+  margin: -5px;
+  border: 2px solid rgba(255, 255, 255, 0.85);
+  border-radius: 50%;
+  box-shadow: 0 0 3px rgba(0, 0, 0, 0.6);
+}
+
+#reticle.ready {
+  width: 34px;
+  height: 34px;
+  margin: -17px;
+  border: 4px solid #ffb52e;
+}
+
+#message {
+  position: absolute;
+  top: 20%;
+  left: 0;
+  right: 0;
+  margin: 0;
+  text-align: center;
+  font-size: 1.5rem;
+  font-weight: 700;
+}
+
+#menu {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  background: rgba(40, 32, 14, 0.35);
+}
+
+.card {
+  width: min(28rem, 100%);
+  max-height: 100%;
+  overflow: auto;
+  padding: 1.8rem;
+  border-radius: 14px;
+  background: #3d2d14;
+}
+
+.card h1 {
+  margin: 0 0 0.6rem;
+  font-size: 2.2rem;
+}
+
+.card p {
+  margin: 0 0 1rem;
+  line-height: 1.45;
+}
+
+.card ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem 1.2rem;
+  margin: 0 0 1.4rem;
+  padding: 0;
+  list-style: none;
+}
+
+kbd {
+  padding: 0.1rem 0.4rem;
+  border-radius: 4px;
+  background: #fff0d2;
+  color: #3d2d14;
+  font: inherit;
+  font-size: 0.9rem;
+}
+
+.buttons {
+  display: flex;
+  gap: 0.8rem;
+}
+
+button {
+  padding: 0.7rem 1.3rem;
+  border: 2px solid #ef7f45;
+  border-radius: 8px;
+  background: #ef7f45;
+  color: #2b1608;
+  font: inherit;
+  font-size: 1.1rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+button.quiet {
+  background: transparent;
+  color: #fff8ea;
+}
+
+button:hover:not(:disabled) {
+  filter: brightness(1.1);
+}
+
+button:focus-visible {
+  outline: 3px solid #fff8ea;
+  outline-offset: 2px;
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+#menuNote {
+  margin: 1rem 0 0;
+  color: #ffc46b;
+}
+
+#menuNote:empty {
+  display: none;
+}

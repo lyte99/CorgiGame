@@ -1,0 +1,271 @@
+// Game rules only: no DOM, no Three.js, so it runs in Node.
+//
+// Units are metres and seconds. x runs along the fence, z is distance from the
+// fence (the fence is the z = 0 plane), y is up. Yaw 0 faces the fence.
+
+export const CONFIG = {
+  roundTime: 60,
+  goalCatches: 5,
+  yard: { length: 24, depth: 12, railHeight: 1.2 },
+  murphy: {
+    speed: 7,
+    accel: 50,
+    airAccel: 22,
+    radius: 0.4,
+    eyeHeight: 0.3,
+    jumpDuration: 0.56,
+    jumpPeak: 0.6,
+    jumpBuffer: 0.1, // a press this soon before landing still counts
+  },
+  snap: {
+    range: 1, // eye to squirrel, in 3D
+    halfAngle: Math.PI / 4, // left/right only, so looking up is not required
+    activeTime: 0.16,
+    cooldown: 0.4,
+  },
+  squirrel: {
+    baseSpeed: 4.1,
+    speedPerCatch: 0.58,
+    wobble: 0.4,
+    accel: 9,
+    bodyHeight: 0.08, // body centre above the rail
+    endMargin: 0.4,
+    jukeGap: 3.3, // along the fence
+    jukeDepth: 2, // Murphy only spooks it when this close to the fence
+    jukeBurst: 0.95,
+    jukeCooldown: 0.82,
+    jukeCooldownSpread: 0.45,
+    burstDecay: 1.3,
+  },
+};
+
+export function createSim({ rng = Math.random, config = CONFIG } = {}) {
+  return {
+    config,
+    rng,
+    mode: "menu", // menu | playing | won | lost
+    timeLeft: config.roundTime,
+    elapsed: 0,
+    catches: 0,
+    events: [],
+    murphy: {
+      x: 0,
+      y: 0,
+      z: 7,
+      vx: 0,
+      vz: 0,
+      yaw: 0,
+      airborne: false,
+      jumpTime: 0,
+      jumpBuffer: 0,
+      snapActive: 0,
+      snapCooldown: 0,
+      snapMiss: "far",
+    },
+    squirrel: {
+      x: 6,
+      vx: 0,
+      direction: -1,
+      baseSpeed: config.squirrel.baseSpeed,
+      burst: 0,
+      jukeCooldown: 0,
+      seed: 0,
+    },
+  };
+}
+
+export function startRound(sim) {
+  const fresh = createSim({ rng: sim.rng, config: sim.config });
+  Object.assign(sim, fresh, { mode: "playing" });
+  spawnSquirrel(sim);
+}
+
+// input: { moveX, moveZ, yaw, jump, snap }. moveX is strafe right, moveZ is
+// forward. jump and snap are true only on the tick that receives the press.
+export function step(sim, input, dt) {
+  if (sim.mode !== "playing") return;
+
+  sim.elapsed += dt;
+  sim.timeLeft = Math.max(0, sim.timeLeft - dt);
+
+  updateMurphy(sim, input, dt);
+  updateSquirrel(sim, dt);
+  updateSnap(sim, input, dt);
+
+  // Catches resolve before the clock, so a catch on the final frame wins.
+  if (sim.catches >= sim.config.goalCatches) {
+    endRound(sim, "won");
+  } else if (sim.timeLeft <= 1e-9) {
+    sim.timeLeft = 0;
+    endRound(sim, "lost");
+  }
+}
+
+export function jumpHeight(config, time) {
+  const p = time / config.murphy.jumpDuration;
+  return p <= 0 || p >= 1 ? 0 : 4 * config.murphy.jumpPeak * p * (1 - p);
+}
+
+export function squirrelSpeed(config, catches) {
+  return config.squirrel.baseSpeed + catches * config.squirrel.speedPerCatch;
+}
+
+// "ok", or why a snap right now would miss: "far", "ground" or "facing".
+export function snapCheck(sim) {
+  const { config, murphy, squirrel } = sim;
+  const dx = squirrel.x - murphy.x;
+  const dz = -murphy.z;
+  const dy =
+    config.yard.railHeight +
+    config.squirrel.bodyHeight -
+    (murphy.y + config.murphy.eyeHeight);
+  const flat = Math.hypot(dx, dz);
+
+  if (!murphy.airborne) return flat <= config.snap.range ? "ground" : "far";
+  if (Math.hypot(flat, dy) > config.snap.range) return "far";
+
+  const facing =
+    (-Math.sin(murphy.yaw) * dx - Math.cos(murphy.yaw) * dz) / (flat || 1);
+  return facing >= Math.cos(config.snap.halfAngle) - 1e-9 ? "ok" : "facing";
+}
+
+function updateMurphy(sim, input, dt) {
+  const { config, murphy } = sim;
+  const c = config.murphy;
+  murphy.yaw = input.yaw;
+
+  const length = Math.max(1, Math.hypot(input.moveX, input.moveZ));
+  const strafe = (input.moveX / length) * c.speed;
+  const forward = (input.moveZ / length) * c.speed;
+  const sin = Math.sin(murphy.yaw);
+  const cos = Math.cos(murphy.yaw);
+  const dvx = strafe * cos - forward * sin - murphy.vx;
+  const dvz = -strafe * sin - forward * cos - murphy.vz;
+  const change = Math.hypot(dvx, dvz);
+  const limit = (murphy.airborne ? c.airAccel : c.accel) * dt;
+  const scale = change > limit ? limit / change : 1;
+  murphy.vx += dvx * scale;
+  murphy.vz += dvz * scale;
+
+  murphy.x += murphy.vx * dt;
+  murphy.z += murphy.vz * dt;
+
+  // Losing speed into a wall keeps Murphy from sticking to it when turning away.
+  const maxX = config.yard.length / 2 - c.radius;
+  const maxZ = config.yard.depth - c.radius;
+  if (Math.abs(murphy.x) > maxX) {
+    murphy.x = Math.sign(murphy.x) * maxX;
+    murphy.vx = 0;
+  }
+  if (murphy.z < c.radius || murphy.z > maxZ) {
+    murphy.z = clamp(murphy.z, c.radius, maxZ);
+    murphy.vz = 0;
+  }
+
+  if (murphy.airborne) {
+    murphy.jumpTime += dt;
+    if (murphy.jumpTime >= c.jumpDuration) {
+      murphy.airborne = false;
+      murphy.jumpTime = 0;
+      sim.events.push({ type: "land" });
+    }
+  }
+
+  // The buffer is spent by the jump it causes: one press, at most one jump.
+  murphy.jumpBuffer = input.jump
+    ? c.jumpBuffer
+    : Math.max(0, murphy.jumpBuffer - dt);
+  if (murphy.jumpBuffer > 0 && !murphy.airborne) {
+    murphy.jumpBuffer = 0;
+    murphy.airborne = true;
+    murphy.jumpTime = 0;
+    sim.events.push({ type: "jump" });
+  }
+  murphy.y = murphy.airborne ? jumpHeight(config, murphy.jumpTime) : 0;
+}
+
+function updateSnap(sim, input, dt) {
+  const { config, murphy } = sim;
+  murphy.snapCooldown = Math.max(0, murphy.snapCooldown - dt);
+
+  if (input.snap && murphy.snapCooldown === 0) {
+    murphy.snapActive = config.snap.activeTime;
+    murphy.snapCooldown = config.snap.cooldown;
+    murphy.snapMiss = "far";
+    sim.events.push({ type: "snap" });
+  }
+  if (murphy.snapActive <= 0) return;
+
+  const result = snapCheck(sim);
+  if (result === "ok") {
+    murphy.snapActive = 0;
+    sim.catches += 1;
+    sim.events.push({ type: "catch", x: sim.squirrel.x, catches: sim.catches });
+    if (sim.catches < config.goalCatches) spawnSquirrel(sim);
+    return;
+  }
+
+  // Report the nearest thing to a catch that the snap managed.
+  if (result !== "far") murphy.snapMiss = result;
+  murphy.snapActive -= dt;
+  if (murphy.snapActive <= 0) {
+    murphy.snapActive = 0;
+    sim.events.push({ type: "miss", reason: murphy.snapMiss });
+  }
+}
+
+function updateSquirrel(sim, dt) {
+  const { config, murphy, squirrel, rng } = sim;
+  const c = config.squirrel;
+  squirrel.jukeCooldown = Math.max(0, squirrel.jukeCooldown - dt);
+  squirrel.burst = Math.max(0, squirrel.burst - dt * c.burstDecay);
+
+  const close =
+    Math.abs(murphy.x - squirrel.x) < c.jukeGap && murphy.z < c.jukeDepth;
+  if (close && squirrel.jukeCooldown === 0) {
+    squirrel.direction = murphy.x < squirrel.x ? 1 : -1;
+    squirrel.burst = c.jukeBurst;
+    squirrel.jukeCooldown = c.jukeCooldown + rng() * c.jukeCooldownSpread;
+    sim.events.push({ type: "juke" });
+  } else if (rng() < dt * 0.8) {
+    if (rng() < 0.24) squirrel.direction *= -1;
+    squirrel.burst = Math.max(squirrel.burst, 0.25 + rng() * 0.35);
+  }
+
+  const pace =
+    squirrel.baseSpeed + Math.sin(sim.elapsed * 2.8 + squirrel.seed) * c.wobble;
+  const target = pace * (1 + squirrel.burst) * squirrel.direction;
+  squirrel.vx += clamp(target - squirrel.vx, -c.accel * dt, c.accel * dt);
+  squirrel.x += squirrel.vx * dt;
+
+  const end = config.yard.length / 2 - c.endMargin;
+  if (Math.abs(squirrel.x) > end) {
+    const side = Math.sign(squirrel.x);
+    squirrel.x = side * end;
+    squirrel.vx = 0;
+    squirrel.direction = -side;
+    squirrel.burst = 0.7;
+  }
+}
+
+// Enters from the end farther from Murphy, running towards him.
+function spawnSquirrel(sim) {
+  const { config, murphy, squirrel, rng } = sim;
+  const side = murphy.x < 0 ? 1 : -1;
+  squirrel.baseSpeed = squirrelSpeed(config, sim.catches);
+  squirrel.direction = -side;
+  squirrel.x = side * (config.yard.length / 2 - config.squirrel.endMargin);
+  squirrel.vx = squirrel.direction * squirrel.baseSpeed;
+  squirrel.burst = 0.3;
+  squirrel.jukeCooldown = 0.55;
+  squirrel.seed = rng() * 1000;
+}
+
+function endRound(sim, mode) {
+  sim.mode = mode;
+  sim.events.push({ type: mode });
+}
+
+function clamp(value, min, max) {
+  return Math.min(max, Math.max(min, value));
+}
