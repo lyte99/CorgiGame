@@ -1,10 +1,11 @@
 // Einstein, seen from outside: the whole corgi, facing +x with the lawn at y = 0.
+// His coat is a black-headed tri-color: black on top, white below, tan between.
 import * as THREE from "../vendor/three.module.js";
 import { FUR, SKIN, createRig, furMaterial, loft, wetMaterial } from "./fur.js";
 import { createBuilder, linear, mix, shared, smoothstep } from "./shared.js";
 
-const RED = linear(0xb5652a);
-const DARK = linear(0x74401c);
+const TAN = linear(0xb5652a);
+const JET = linear(0x2b2422); // fur, so lighter than BLACK or the strands disappear
 const WHITE = linear(0xe6ddcd);
 const PINK = linear(0xf07db0);
 const ROSE = linear(0xc04c84);
@@ -128,15 +129,16 @@ function coat() {
       (0.016 + 0.01 * smoothstep(0.05, 0.15, at.x) * smoothstep(0.4, -0.6, up)) * (1 - 0.8 * smoothstep(0.66, 0.74, t) * smoothstep(0.96, 0.88, t)),
     color: ({ at, up }) => {
       const edge = up + ragged(at.x, at.z) * 0.14;
-      const back = mix(RED, DARK, 0.5 * smoothstep(0.55, 1, up));
-      // White underneath, rising into a full white collar at the neck.
-      const collar = smoothstep(0.13, 0.17, at.x) * smoothstep(0.255, 0.225, at.x);
-      return mix(back, WHITE, Math.max(smoothstep(-0.45, -0.7, edge), collar));
+      const back = mix(TAN, JET, smoothstep(-0.38, -0.24, edge));
+      // White underneath, rising into a full white collar and throat.
+      const nape = smoothstep(0.225, 0.255, at.x) * smoothstep(0.1, 0.5, up);
+      const collar = smoothstep(0.13, 0.17, at.x) * (1 - nape);
+      return mix(back, WHITE, Math.max(smoothstep(-0.45, -0.62, edge), collar));
     },
   });
 
   loft(builder, { // skull and upper muzzle
-    rows: 20, segments: 20, shells: 7, strand: 0.6,
+    rows: 32, segments: 32, shells: 7, strand: 0.6, // fine enough for the eyebrow spots
     rings: [
       { at: [0.2, 0.335, 0], side: 0.02, up: 0.02, bones: pin("head") },
       { at: [0.222, 0.342, 0], side: 0.056, up: 0.048, down: 0.046, bones: pin("head") },
@@ -150,12 +152,17 @@ function coat() {
     fur: ({ t }) => 0.011 - 0.0075 * smoothstep(0.35, 0.7, t),
     color: ({ at, up }) => {
       const wobble = ragged(at.x * 3, at.z * 3) * 0.003;
-      const blaze = 0.008 + 0.05 * smoothstep(0.31, 0.345, at.x);
+      // White muzzle, narrowing to a blaze that ends between the ears.
+      const blaze = 0.007 * smoothstep(0.235, 0.27, at.x) + 0.05 * smoothstep(0.325, 0.358, at.x);
       const white = Math.max(
-        smoothstep(blaze + 0.004, blaze - 0.002, Math.abs(at.z) + wobble),
+        smoothstep(blaze + 0.004, blaze - 0.002, Math.abs(at.z) + wobble) * smoothstep(0.24, 0.255, at.x),
         smoothstep(-0.35, -0.65, up),
       );
-      return mix(mix(RED, DARK, 0.25 * smoothstep(0.5, 1, up)), WHITE, white);
+      // A black cap down to the eyes, with a tan spot above each one.
+      const cap = smoothstep(0.05, 0.3, up + wobble * 40);
+      const brow = Math.hypot(at.x - 0.312, Math.abs(at.z) - 0.027);
+      const spot = smoothstep(0.013, 0.007, brow) * smoothstep(0.4, 0.6, up);
+      return mix(mix(TAN, JET, cap * (1 - spot)), WHITE, white);
     },
   });
 
@@ -185,10 +192,10 @@ function coat() {
       fur: ({ up }) => (up < -0.3 ? 0.003 : 0.006),
       color: ({ t, up, around }) => {
         const inside = smoothstep(-0.2, -0.5, up) * smoothstep(0.95, 0.75, Math.abs(Math.cos(around))) * smoothstep(0.95, 0.7, t);
-        return mix(mix(RED, DARK, 0.6 * smoothstep(0.5, 1, t)), INNER, inside);
+        return mix(JET, mix(INNER, TAN, 0.35), inside);
       },
     });
-    const sock = (t) => mix(RED, WHITE, smoothstep(0.3, 0.45, t));
+    const sock = (color, from, t) => mix(color, WHITE, smoothstep(from, from + 0.1, t));
     loft(builder, { // foreleg, all white below the elbow
       rows: 12, segments: 12, shells: 5, strand: 0.7,
       rings: [
@@ -200,7 +207,7 @@ function coat() {
         { at: [0.158, 0.002, side * 0.058], side: 0.014, up: 0.014, bones: pin(`hand${S}`) },
       ],
       fur: ({ t }) => 0.012 - 0.007 * smoothstep(0.3, 0.7, t),
-      color: ({ t }) => sock(t),
+      color: ({ t }) => sock(TAN, 0.32, t),
     });
     loft(builder, { // haunch and hind leg
       rows: 14, segments: 12, shells: 6, strand: 0.8,
@@ -214,7 +221,7 @@ function coat() {
         { at: [-0.193, 0.002, side * 0.062], side: 0.014, up: 0.014, bones: pin(`foot${S}`) },
       ],
       fur: ({ t }) => 0.015 - 0.01 * smoothstep(0.3, 0.7, t),
-      color: ({ t }) => mix(RED, WHITE, smoothstep(0.52, 0.66, t)),
+      color: ({ t }) => sock(mix(JET, TAN, smoothstep(0.36, 0.44, t)), 0.53, t),
     });
   }
 
@@ -228,7 +235,7 @@ function coat() {
       { at: [-0.352, 0.37, 0], side: 0.002, up: 0.002, bones: pin("tail1") },
     ],
     fur: () => 0.024,
-    color: ({ t }) => mix(mix(RED, DARK, 0.3), WHITE, smoothstep(0.72, 0.85, t)),
+    color: () => JET,
   });
 
   // The pink scarf: a band round the neck and a corner hanging on the chest.

@@ -1,12 +1,14 @@
 // Murphy's own snout and paws, fixed to the camera like a held item.
+// His coat is a red-headed tri-color: a tan face, black from the forehead back.
 import * as THREE from "../vendor/three.module.js";
 import { FUR, SKIN, furMaterial, loft, wetMaterial } from "./fur.js";
 import { createBuilder, linear, mix, smoothstep } from "./shared.js";
 
-const SABLE = linear(0xba7030);
+const TAN = linear(0xba7030);
 const DEEP = linear(0x80481f);
 const WHITE = linear(0xd3cabc);
 const CREAM = linear(0xd9bf96);
+const JET = linear(0x2b2422); // fur, so lighter than BLACK or the strands disappear
 const BLACK = linear(0x17120f);
 const CLAW = linear(0x4a3b32);
 const GUM = linear(0x5c2a2c);
@@ -108,10 +110,13 @@ function snoutFur() {
       // White muzzle, narrowing to a blaze between the eyes.
       const blaze = 0.0075 + 0.03 * smoothstep(-0.005, -0.06, at.z);
       const side = smoothstep(blaze - 0.0025, blaze + 0.0035, Math.abs(at.x) + wobble);
-      const sable = mix(SABLE, DEEP, 0.3 + 0.35 * ragged(at.x * 0.4, at.z * 0.3));
+      const tan = mix(TAN, DEEP, 0.3 + 0.35 * ragged(at.x * 0.4, at.z * 0.3));
+      // Starts well down the bridge: the screen ends just behind it.
+      const forehead = smoothstep(-0.027, -0.008, at.z + wobble * 2) * smoothstep(0.62, 0.92, up);
+      const face = mix(tan, JET, forehead);
       const cheek = smoothstep(0.1, -0.5, up); // cream under the cheeks
       const lip = smoothstep(-0.55, -0.8, up) * smoothstep(0.03, -0.01, at.z);
-      return mix(mix(mix(WHITE, sable, side), CREAM, cheek * side), BLACK, lip * 0.85);
+      return mix(mix(mix(WHITE, face, side), CREAM, cheek * side), BLACK, lip * 0.85);
     },
   });
   return builder;
@@ -242,7 +247,8 @@ function pawFur(side) {
   const builder = createBuilder(FUR);
   const socks = ({ at }) => {
     const edge = 0.012 + ragged(at.x, at.y) * 0.006;
-    return mix(WHITE, mix(SABLE, DEEP, 0.2), smoothstep(edge - 0.006, edge + 0.008, at.z));
+    const leg = mix(mix(TAN, DEEP, 0.2), JET, smoothstep(edge + 0.022, edge + 0.036, at.z));
+    return mix(WHITE, leg, smoothstep(edge - 0.006, edge + 0.008, at.z));
   };
   loft(builder, {
     sideAxis: ACROSS, rows: 14, segments: 16, shells: 7,
